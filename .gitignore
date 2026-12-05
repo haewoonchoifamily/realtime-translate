@@ -1,0 +1,10 @@
+﻿# 빌드 결과물·대용량 바이너리
+dist/
+node.exe
+*.exe
+*.mp4
+# 안내영상 중간 산출물
+guide-video/build/
+__pycache__/
+# 테스트 스크린샷
+*.jpg

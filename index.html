@@ -1,0 +1,575 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>PPT 실시간 자막</title>
+<style>
+  :root { --bg:#15171c; --card:#1f232b; --fg:#e9ecf1; --muted:#9aa3b2; --accent:#4f8cff; --ok:#3ecf8e; --warn:#f5a524; --bad:#ff5d5d; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Malgun Gothic",system-ui,sans-serif; background:var(--bg); color:var(--fg); }
+  main { padding:16px; display:flex; flex-direction:column; gap:12px; }
+  h1 { font-size:18px; margin:0; }
+  .card { background:var(--card); border-radius:10px; padding:14px; }
+  .row { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:8px 0; font-size:14px; }
+  .row label { color:var(--muted); }
+  select, input[type=number] { background:#2a2f39; color:var(--fg); border:1px solid #394050; border-radius:6px; padding:5px 8px; font:inherit; width:150px; }
+  input[type=range] { width:150px; }
+  button { font:inherit; border:0; border-radius:8px; padding:10px 14px; cursor:pointer; color:white; background:#394050; }
+  button.primary { background:var(--accent); font-weight:bold; font-size:16px; width:100%; }
+  button.stop { background:var(--bad); }
+  .status { display:flex; flex-direction:column; gap:6px; font-size:13px; }
+  .dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:6px; background:#555; }
+  .dot.on { background:var(--ok); } .dot.warn { background:var(--warn); } .dot.bad { background:var(--bad); }
+  #preview { min-height:64px; font-size:18px; line-height:1.5; background:#000; border-radius:8px; padding:10px; text-align:center; }
+  #log { font-size:12px; color:var(--muted); min-height:16px; }
+  .btns { display:flex; gap:8px; } .btns button { flex:1; }
+  #micSel { width:230px; }
+  .meter { height:12px; background:#2a2f39; border-radius:6px; overflow:hidden; margin:8px 0 4px; }
+  #micBar { height:100%; width:0; background:var(--ok); transition:width .08s linear; }
+  #micHint { font-size:12px; color:var(--muted); min-height:16px; margin-bottom:8px; }
+  button.on { background:var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>🎤 PPT 실시간 자막</h1>
+
+  <div class="card">
+    <button id="toggle" class="primary">자막 시작</button>
+    <div class="status" style="margin-top:12px">
+      <div><span id="dMic" class="dot"></span><span id="sMic">음성인식 꺼짐</span></div>
+      <div><span id="dPpt" class="dot"></span><span id="sPpt">PPT 슬라이드쇼 대기 중</span></div>
+      <div><span id="dOv" class="dot"></span><span id="sOv">오버레이 확인 중…</span></div>
+      <div><span class="dot on"></span><span id="sTr">번역 확인 중…</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row"><label>마이크</label>
+      <select id="micSel"><option value="">Windows 기본 마이크</option></select></div>
+    <div class="meter"><div id="micBar"></div></div>
+    <div id="micHint">'마이크 테스트'를 누르고 말해 보세요. 막대가 움직이면 정상입니다.</div>
+    <div class="btns">
+      <button id="micTest">마이크 테스트</button>
+      <button id="micRec">3초 녹음 듣기</button>
+      <button id="soundSet">소리 설정</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div style="font-size:13px;color:var(--muted);margin-bottom:6px">자막 미리보기</div>
+    <div id="preview"></div>
+    <div id="log"></div>
+  </div>
+
+  <div class="card">
+    <div class="row"><label>인식 언어</label>
+      <select id="lang">
+        <option value="ko-KR">한국어</option>
+        <option value="en-US">English (US)</option>
+        <option value="ja-JP">日本語</option>
+        <option value="zh-CN">中文 (简体)</option>
+        <option value="uz-UZ">O‘zbekcha (우즈베크어)</option>
+      </select></div>
+    <div class="row"><label>인식 방식</label>
+      <select id="recMode">
+        <option value="cloud">온라인</option>
+        <option value="local">기기 내 (PC)</option>
+      </select></div>
+    <div class="row"><label>자막 언어</label>
+      <select id="target">
+        <option value="">말한 언어 그대로</option>
+        <option value="ko">한국어</option>
+        <option value="en">English</option>
+        <option value="ja">日本語</option>
+        <option value="zh-CN">中文 (简体)</option>
+        <option value="zh-TW">中文 (繁體)</option>
+        <option value="uz">O‘zbekcha (우즈베크어)</option>
+        <option value="vi">Tiếng Việt</option>
+        <option value="es">Español</option>
+        <option value="fr">Français</option>
+        <option value="de">Deutsch</option>
+      </select></div>
+    <div class="row"><label>번역 방식</label>
+      <select id="trMode">
+        <option value="live">실시간 (말하는 중 갱신)</option>
+        <option value="sentence">문장 단위 (끝나면 번역)</option>
+      </select></div>
+    <div class="row"><label>번역 자막 형식</label>
+      <select id="dual">
+        <option value="trans">번역만</option>
+        <option value="both">원문 + 번역 (2줄)</option>
+      </select></div>
+    <div class="row"><label>자막 표시</label>
+      <select id="mode">
+        <option value="ppt">슬라이드쇼 중에만</option>
+        <option value="always">항상 표시</option>
+      </select></div>
+    <div class="row"><label>위치</label>
+      <select id="position">
+        <option value="bottom">화면 아래</option>
+        <option value="top">화면 위</option>
+      </select></div>
+    <div class="row"><label>글자 크기 <span id="fsv"></span></label><input id="fontSize" type="range" min="20" max="80" step="2"></div>
+    <div class="row"><label>배경 진하기 <span id="opv"></span></label><input id="opacity" type="range" min="0" max="1" step="0.05"></div>
+    <div class="row"><label>최대 글자 수</label><input id="maxChars" type="number" min="20" max="200"></div>
+    <div class="row"><label>말 끝난 뒤 자막 유지(초)</label><input id="holdSec" type="number" min="1" max="30"></div>
+    <div class="btns" style="margin-top:10px">
+      <button id="test">테스트 자막</button>
+      <button id="quit" class="stop">프로그램 종료</button>
+    </div>
+  </div>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const DEFAULTS = { lang:'ko-KR', recMode:'cloud', target:'', trMode:'live', dual:'trans', mode:'ppt', position:'bottom', fontSize:40, opacity:0.6, maxChars:70, holdSec:4 };
+let cfg = { ...DEFAULTS };
+try { Object.assign(cfg, JSON.parse(localStorage.getItem('pptsub') || '{}')); } catch {}
+
+function post(path, body) {
+  return fetch(path, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) }).catch(() => {});
+}
+// 설정은 브라우저 저장소 + PC 파일(서버 /prefs) 두 곳에 저장. 시작할 때는 파일 쪽을 우선.
+let prefsLoaded = false;
+function savePrefs(patch) { if (prefsLoaded) post('/prefs', patch); }
+function pushSettings() {
+  post('/settings', { fontSize:+cfg.fontSize, mode:cfg.mode, position:cfg.position, opacity:+cfg.opacity });
+  try { localStorage.setItem('pptsub', JSON.stringify(cfg)); } catch {}
+  savePrefs({ cfg });
+  $('fsv').textContent = cfg.fontSize + 'px';
+  $('opv').textContent = Math.round(cfg.opacity * 100) + '%';
+}
+for (const k of Object.keys(DEFAULTS)) {
+  const el = $(k); el.value = cfg[k];
+  el.addEventListener('input', () => {
+    cfg[k] = el.type === 'number' || el.type === 'range' ? +el.value : el.value;
+    pushSettings();
+    if (k === 'lang' && running) { rec.abort(); }  // onend에서 새 언어로 재시작
+    if (k === 'lang' || k === 'target') { lastTrans = ''; trCache.clear(); prepareLocal(true); }
+    if (k === 'trMode') { clearTimeout(trTimer); trTimer = null; trPending = null; setEngine(engineLabel()); }
+  });
+}
+pushSettings();
+
+// ---- 자막 출력 ----
+let clearTimer = null;
+function tail(text) {
+  text = text.replace(/\s+/g, ' ').trim();
+  const max = +cfg.maxChars;
+  if (text.length <= max) return text;
+  let cut = text.slice(text.length - max);
+  const sp = cut.indexOf(' ');
+  if (sp > 0 && sp < 15) cut = cut.slice(sp + 1);
+  return '…' + cut;
+}
+function srcLang() { return cfg.lang.startsWith('zh') ? cfg.lang : cfg.lang.split('-')[0]; }
+function needsTranslate() { return cfg.target && cfg.target !== srcLang(); }
+
+function output(t) {
+  $('preview').style.whiteSpace = 'pre-line';
+  $('preview').textContent = t;
+  post('/caption', { text: t });
+}
+
+// 실시간 번역: 말하는 중에도 0.25초마다 지금 말하고 있는 구절만 번역(짧을수록 빠름).
+// 요청은 동시에 여러 개 보내고, 늦게 도착한 옛 번역은 버림. 문장이 끝나면 즉시 최종 번역.
+// 엔진: Chrome 기기 내 번역(즉시, 영어·일본어 등) → 없으면 Google(우즈베크어 등, 약 1.5초)
+let trSeq = 0, trShown = 0, trTimer = null, trPending = null, trLastAt = 0, inflight = 0;
+let curOrig = '', lastTrans = '';
+const trCache = new Map();
+let localTr = null, localKey = '';
+
+function setEngine(msg) { $('sTr').textContent = msg; }
+function engineLabel() {
+  if (!needsTranslate()) return '번역 안 함 (말한 언어 그대로)';
+  const how = cfg.trMode === 'sentence' ? '문장 단위' : '실시간';
+  return localTr ? '⚡ 기기 내 번역 (즉시, ' + how + ')' : 'Google 번역 (약 1~2초 지연, ' + how + ')';
+}
+// gesture=true: 클릭/선택 직후라 번역 모델 다운로드가 허용되는 시점
+async function prepareLocal(gesture) {
+  const s = srcLang().split('-')[0], t = cfg.target, key = s + '>' + t;
+  if (!needsTranslate() || !('Translator' in self)) { localTr = null; localKey = ''; setEngine(engineLabel()); return; }
+  if (key === localKey && localTr) return;
+  localTr = null; localKey = key; setEngine(engineLabel());
+  try {
+    const a = await Translator.availability({ sourceLanguage:s, targetLanguage:t });
+    if (a === 'unavailable' || (a !== 'available' && !gesture)) return;
+    const tr = await Translator.create({ sourceLanguage:s, targetLanguage:t, monitor(m) {
+      m.addEventListener('downloadprogress', (e) => setEngine('번역 모델 다운로드 중… ' + Math.round(e.loaded * 100) + '%'));
+    }});
+    if (localKey === key) { localTr = tr; trCache.clear(); }
+  } catch {}
+  setEngine(engineLabel());
+}
+function trInterval() { return localTr ? 80 : 300; }
+
+function compose(orig, tr) {
+  if (cfg.dual === 'both') return tail(orig) + (tr ? '\n' + tail(tr) : '');
+  return tail(tr || orig);
+}
+
+async function translateAndShow(q) {
+  const my = ++trSeq;
+  trLastAt = Date.now();
+  q = q.slice(-160);
+  let tr = trCache.get(q);
+  if (tr === undefined) {
+    inflight++;
+    try {
+      if (localTr) {
+        tr = await localTr.translate(q);
+      } else {
+        const r = await (await fetch('/translate?' + new URLSearchParams({ q, sl:srcLang(), tl:cfg.target }))).json();
+        if (r.error) { $('log').textContent = '번역 오류: ' + r.error; return; }
+        tr = r.text;
+      }
+      trCache.set(q, tr);
+      if (trCache.size > 300) trCache.delete(trCache.keys().next().value);
+    } catch { return; }
+    finally { inflight--; }
+  }
+  if (my < trShown) return;             // 더 최신 번역이 이미 표시됨
+  trShown = my;
+  $('log').textContent = '';
+  lastTrans = tr;
+  output(compose(curOrig, lastTrans));
+}
+
+// 중간 결과 번역 예약 (Google은 동시 요청 최대 4개로 제한해 차단 방지)
+function scheduleTr() {
+  if (trTimer) return;
+  const wait = Math.max(0, trInterval() - (Date.now() - trLastAt));
+  trTimer = setTimeout(() => {
+    trTimer = null;
+    if (!trPending) return;
+    if (!localTr && inflight >= 4) { scheduleTr(); return; }
+    const p = trPending; trPending = null; translateAndShow(p);
+  }, wait || 30);
+}
+
+// text: 화면에 보일 원문, q: 번역할 구절(없으면 text)
+function show(text, isFinal, q) {
+  curOrig = text;
+  if (!needsTranslate()) {
+    output(tail(text));
+  } else {
+    if (cfg.dual === 'both') output(compose(text, lastTrans));   // 원문 줄은 즉시 갱신
+    q = q || text;
+    if (isFinal) {
+      clearTimeout(trTimer); trTimer = null; trPending = null;
+      translateAndShow(q);
+    } else if (cfg.trMode === 'sentence') {
+      // 문장 단위: 말하는 중에는 번역하지 않고, 문장이 끝나면 한 번에 번역 (직전 번역은 그대로 유지)
+      trPending = null;
+    } else {
+      trPending = q;
+      scheduleTr();
+    }
+  }
+  clearTimeout(clearTimer);
+  clearTimer = setTimeout(() => { $('preview').textContent = ''; post('/caption', { text:'' }); },
+    (isFinal ? +cfg.holdSec : +cfg.holdSec + 3) * 1000);
+}
+
+// ---- 음성 인식 ----
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, running = false, lastFinal = '';
+const recEvents = [];
+
+function setMic(cls, msg) { $('dMic').className = 'dot ' + cls; $('sMic').textContent = msg; }
+
+if (!SR) {
+  setMic('bad', '이 브라우저는 음성인식을 지원하지 않습니다 (Chrome/Edge 필요)');
+  $('toggle').disabled = true;
+} else {
+  rec = new SR();
+  rec.continuous = true;
+  rec.interimResults = true;
+  rec.maxAlternatives = 1;
+
+  window.addEventListener('error', (e) => recEvents.push('JS error: ' + e.message + ' @' + e.lineno));
+  window.addEventListener('unhandledrejection', (e) => recEvents.push('promise: ' + (e.reason && e.reason.message || e.reason)));
+  let resultCount = 0;
+  rec.addEventListener('result', () => { if (++resultCount % 10 === 1) recEvents.push(new Date().toLocaleTimeString() + ' result#' + resultCount); });
+  ['start','end','error','audiostart','audioend','speechstart','speechend','nomatch'].forEach((ev) =>
+    rec.addEventListener(ev, (e) => { recEvents.push(new Date().toLocaleTimeString() + ' ' + ev + (e.error ? ':' + e.error : '')); if (recEvents.length > 15) recEvents.shift(); }));
+  rec.onstart = () => setMic('on', '음성 인식 중 (' + cfg.lang + (curLocal ? ', 기기 내' : ', 온라인') + ')');
+  rec.onresult = (e) => {
+    let interim = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const r = e.results[i];
+      if (r.isFinal) lastFinal = r[0].transcript;
+      else interim += r[0].transcript;
+    }
+    if (interim) show((lastFinal ? lastFinal + ' ' : '') + interim, false, interim);
+    else show(lastFinal, true);
+  };
+  rec.onerror = (e) => {
+    if (e.error === 'no-speech' || e.error === 'aborted') return;
+    $('log').textContent = '오류: ' + e.error + (e.error === 'not-allowed' ? ' (마이크 권한을 허용해 주세요)' : e.error === 'network' ? ' (인터넷 연결 필요)' : '');
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') stop();
+  };
+  rec.onend = () => {
+    if (running) {            // 브라우저가 일정 시간 후 끊어도 자동 재시작
+      lastFinal = '';
+      setTimeout(recStart, 200);
+    } else { setMic('', '음성인식 꺼짐'); releaseMic(); }
+  };
+}
+
+// ---- 마이크 선택 ----
+// 선택한 마이크의 오디오 트랙을 음성인식에 직접 넘김 (Chrome/Edge 135 이상).
+// 선택이 비어 있으면 Windows 기본 마이크 사용.
+let micId = localStorage.getItem('pptsub_mic') || '', micName = '';
+let micStream = null, micLabel = '';
+
+function micConstraints(id) {
+  return { audio: id ? { deviceId: { exact: id }, echoCancellation: true, noiseSuppression: true, autoGainControl: true } : true };
+}
+async function getMicTrack() {
+  if (!micId) { micLabel = 'Windows 기본 마이크'; return null; }
+  const live = micStream && micStream.getAudioTracks()[0];
+  if (live && live.readyState === 'live') return live;
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia(micConstraints(micId));
+    const t = micStream.getAudioTracks()[0];
+    micLabel = t.label;
+    return t;
+  } catch (e) {
+    micStream = null; micLabel = 'Windows 기본 마이크 (선택한 마이크 열기 실패)';
+    $('log').textContent = '선택한 마이크를 열 수 없어 Windows 기본 마이크를 사용합니다 (' + e.name + '). 마이크 연결을 확인하세요.';
+    return null;
+  }
+}
+function releaseMic() {
+  if (micStream) { micStream.getTracks().forEach((t) => t.stop()); micStream = null; }
+}
+// ---- 기기 내 음성인식 (Chrome 139+: 인터넷 서버 없이 PC에서 인식) ----
+// 신·구 API를 모두 지원: available/install + processLocally, 또는 availableOnDevice/installOnDevice + mode
+let localRecState = '확인 전', curLocal = false;
+async function localAvailability(lang) {
+  try {
+    if (SR.available) return await SR.available({ langs: [lang], processLocally: true });
+    if (SR.availableOnDevice) return await SR.availableOnDevice(lang);
+  } catch (e) { return 'error:' + e.name; }
+  return 'unsupported';
+}
+async function localInstall(lang) {
+  try {
+    if (SR.install) return await SR.install({ langs: [lang], processLocally: true });
+    if (SR.installOnDevice) return await SR.installOnDevice(lang);
+  } catch (e) { $('log').textContent = '기기 내 인식 모델 설치 실패: ' + e.name; }
+  return false;
+}
+function setLocal(on) {
+  if ('processLocally' in rec) rec.processLocally = on;
+  else if ('mode' in rec) rec.mode = on ? 'ondevice-only' : 'ondevice-preferred';
+}
+// 반환값: 이번 시작에서 기기 내 인식을 쓰는지
+async function prepareRecMode() {
+  if (cfg.recMode !== 'local') { setLocal(false); return false; }
+  let a = await localAvailability(cfg.lang);
+  if (a === 'downloadable' || a === 'downloading') {
+    localRecState = '모델 다운로드 중…'; setMic('warn', '기기 내 인식 모델 다운로드 중… (처음 한 번, 1~2분)');
+    await localInstall(cfg.lang);
+    a = await localAvailability(cfg.lang);
+  }
+  localRecState = a;
+  if (a === 'available') { setLocal(true); return true; }
+  setLocal(false);
+  $('log').textContent = '이 브라우저/언어는 기기 내 인식을 지원하지 않아 온라인 인식을 사용합니다 (' + a + ')';
+  return false;
+}
+$('recMode').addEventListener('change', () => { if (running) rec.abort(); });
+
+async function recStart() {
+  if (!running) return;
+  rec.lang = cfg.lang;
+  const local = await prepareRecMode();
+  if (!running) return;
+  const t = await getMicTrack();
+  curLocal = local;
+  if (!running) return;
+  try { t ? rec.start(t) : rec.start(); }
+  catch (e) {
+    if (t && e.name !== 'InvalidStateError') { try { rec.start(); } catch {} }   // 트랙 지정을 지원하지 않는 브라우저
+  }
+}
+
+async function loadMics() {
+  if (!navigator.mediaDevices) return;
+  let devs = await navigator.mediaDevices.enumerateDevices();
+  if (!devs.some((d) => d.kind === 'audioinput' && d.label)) {      // 권한 전에는 이름이 비어 있음
+    try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((t) => t.stop()); } catch {}
+    devs = await navigator.mediaDevices.enumerateDevices();
+  }
+  const ins = devs.filter((d) => d.kind === 'audioinput');
+  const def = ins.find((d) => d.deviceId === 'default');
+  const sel = $('micSel');
+  sel.innerHTML = '';
+  const o0 = document.createElement('option');
+  o0.value = '';
+  o0.textContent = 'Windows 기본 마이크' + (def && def.label ? ' — ' + def.label.replace(/^(기본값|Default)\s*-\s*/, '') : '');
+  sel.appendChild(o0);
+  ins.filter((d) => d.deviceId !== 'default' && d.deviceId !== 'communications').forEach((d, i) => {
+    const o = document.createElement('option');
+    o.value = d.deviceId; o.textContent = d.label || ('마이크 ' + (i + 1));
+    sel.appendChild(o);
+  });
+  // 브라우저 저장소가 지워지면 장치 ID가 바뀔 수 있어, 저장해 둔 마이크 이름으로 다시 찾음
+  if (micId && !ins.some((d) => d.deviceId === micId) && micName) {
+    const same = ins.find((d) => d.label === micName && d.deviceId !== 'default' && d.deviceId !== 'communications');
+    if (same) { micId = same.deviceId; try { localStorage.setItem('pptsub_mic', micId); } catch {} savePrefs({ micId, micName }); }
+  }
+  if (micId && !ins.some((d) => d.deviceId === micId)) {
+    const o = document.createElement('option');
+    o.value = micId; o.textContent = '(연결 안 됨) 이전에 선택한 마이크';
+    sel.appendChild(o);
+  }
+  sel.value = micId;
+}
+
+$('micSel').addEventListener('change', () => {
+  micId = $('micSel').value;
+  micName = micId ? $('micSel').selectedOptions[0].textContent : '';
+  try { localStorage.setItem('pptsub_mic', micId); } catch {}
+  savePrefs({ micId, micName });
+  releaseMic();
+  $('log').textContent = '';
+  if (running) rec.abort();             // onend에서 새 마이크로 다시 시작
+  if (meter) { stopMeter(); startMeter(); }
+});
+if (navigator.mediaDevices) navigator.mediaDevices.addEventListener('devicechange', () => loadMics().catch(() => {}));
+
+// ---- 마이크 테스트 (입력 레벨 막대) ----
+let meter = null;
+async function startMeter() {
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia(micConstraints(micId)); }
+  catch (e) { $('micHint').textContent = '마이크를 열 수 없습니다: ' + e.name; return; }
+  const ctx = new AudioContext();
+  const an = ctx.createAnalyser(); an.fftSize = 1024;
+  ctx.createMediaStreamSource(stream).connect(an);
+  const buf = new Float32Array(an.fftSize);
+  const label = stream.getAudioTracks()[0].label || '마이크';
+  const hist = [];
+  meter = { stream, ctx, timer: null };
+  $('micTest').textContent = '테스트 중지'; $('micTest').classList.add('on');
+  meter.timer = setInterval(() => {
+    an.getFloatTimeDomainData(buf);
+    let s = 0; for (const v of buf) s += v * v;
+    const db = 20 * Math.log10(Math.sqrt(s / buf.length) + 1e-8);
+    const pct = Math.max(0, Math.min(100, (db + 60) / 60 * 100));     // -60dB ~ 0dB
+    $('micBar').style.width = pct + '%';
+    $('micBar').style.background = pct > 92 ? 'var(--warn)' : 'var(--ok)';
+    hist.push(pct); if (hist.length > 20) hist.shift();                  // 최근 약 1초
+    const peak = Math.max(...hist), low = Math.min(...hist);
+    let msg;
+    if (peak < 20) msg = '소리가 거의 들어오지 않습니다 — 마이크 전원·연결·음소거를 확인하세요';
+    else if (peak - low < 8) msg = '일정한 잡음만 들립니다 — 말할 때 막대가 커지지 않으면 다른 마이크를 고르세요';
+    else if (peak > 95) msg = '소리가 너무 큽니다 — 마이크를 조금 멀리 하세요';
+    else msg = '잘 들립니다 ✔';
+    $('micHint').textContent = label + ': ' + msg;
+  }, 50);
+}
+function stopMeter() {
+  if (!meter) return;
+  clearInterval(meter.timer);
+  meter.stream.getTracks().forEach((t) => t.stop());
+  meter.ctx.close();
+  meter = null;
+  $('micBar').style.width = '0';
+  $('micTest').textContent = '마이크 테스트'; $('micTest').classList.remove('on');
+}
+$('micTest').onclick = () => (meter ? stopMeter() : startMeter());
+
+// 3초 녹음 후 재생 — 실제 음질(블루투스 통화 모드의 먹먹함 등)을 귀로 확인
+$('micRec').onclick = async () => {
+  const btn = $('micRec');
+  if (btn.disabled) return;
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia(micConstraints(micId)); }
+  catch (e) { $('micHint').textContent = '마이크를 열 수 없습니다: ' + e.name; return; }
+  btn.disabled = true;
+  const chunks = [];
+  const mr = new MediaRecorder(stream);
+  mr.ondataavailable = (e) => chunks.push(e.data);
+  mr.onstop = () => {
+    stream.getTracks().forEach((t) => t.stop());
+    const url = URL.createObjectURL(new Blob(chunks, { type: mr.mimeType }));
+    const audio = new Audio(url);
+    btn.textContent = '재생 중…';
+    audio.onended = audio.onerror = () => { URL.revokeObjectURL(url); btn.textContent = '3초 녹음 듣기'; btn.disabled = false; };
+    audio.play().catch(() => audio.onended());
+  };
+  mr.start();
+  for (let n = 3; n > 0; n--) { btn.textContent = '녹음 중… ' + n; await new Promise((r) => setTimeout(r, 1000)); }
+  mr.stop();
+};
+
+$('soundSet').onclick = () => post('/opensound', {});
+
+function start() {
+  running = true; lastFinal = ''; $('log').textContent = '';
+  recStart();
+  $('toggle').textContent = '자막 중지'; $('toggle').classList.add('stop');
+}
+function stop() {
+  running = false;
+  try { rec.stop(); } catch {}
+  $('toggle').textContent = '자막 시작'; $('toggle').classList.remove('stop');
+  post('/caption', { text:'' }); $('preview').textContent = '';
+}
+$('toggle').onclick = () => { prepareLocal(true); running ? stop() : start(); };
+$('test').onclick = () => prepareLocal(true).then(() => show('테스트 자막입니다. 발표 화면 아래에 이렇게 표시됩니다.', true));
+$('quit').onclick = async () => { stop(); await post('/quit', {}); window.close(); };
+
+// ---- 상태 표시 ----
+setInterval(async () => {
+  try {
+    const s = await (await fetch('/status')).json();
+    if (s.pageCfg) {
+      for (const [k, v] of Object.entries(s.pageCfg)) {
+        if (!(k in DEFAULTS)) continue;
+        cfg[k] = v; $(k).value = v;
+        if (k === 'lang' && running) rec.abort();
+      }
+      lastTrans = ''; trCache.clear(); prepareLocal(false);
+      pushSettings();
+    }
+    $('dPpt').className = 'dot ' + (s.pptActive ? 'on' : '');
+    $('sPpt').textContent = s.pptActive ? 'PPT 슬라이드쇼 실행 중 — 자막 표시' : 'PPT 슬라이드쇼 대기 중';
+    $('dOv').className = 'dot ' + (s.overlayAlive ? 'on' : 'bad');
+    $('sOv').textContent = s.overlayAlive ? '오버레이 정상' : '오버레이 응답 없음';
+  } catch {
+    $('dOv').className = 'dot bad'; $('sOv').textContent = '서버 연결 끊김 (실행 파일을 다시 실행하세요)';
+  }
+}, 1000);
+
+// 기기 내 번역이 이미 준비돼 있으면 바로 사용 (상태를 서버에도 기록)
+prepareLocal(false);
+setInterval(() => post('/diag', { engine: $('sTr').textContent, target: cfg.target, lang: cfg.lang, mic: $('sMic').textContent, micDevice: micLabel, recMode: cfg.recMode, localRec: localRecState, micSel: ($('micSel').selectedOptions[0] || {}).textContent, mics: [...$('micSel').options].map((o) => o.textContent), log: $('log').textContent, recEvents }), 2000);
+
+// 마이크 목록을 채운 뒤 바로 인식 시작
+if (SR) localAvailability(cfg.lang).then((a) => { if (localRecState === '확인 전') localRecState = a; });
+// PC 파일에 저장된 설정을 불러와 화면에 반영 (파일이 없으면 브라우저 저장소 설정을 파일로 옮김)
+async function loadPrefs() {
+  let p = {};
+  try { p = await (await fetch('/prefs')).json(); } catch {}
+  if (p.cfg) {
+    for (const k of Object.keys(DEFAULTS)) if (k in p.cfg) { cfg[k] = p.cfg[k]; $(k).value = cfg[k]; }
+    lastTrans = ''; trCache.clear(); prepareLocal(false);
+  }
+  if (typeof p.micId === 'string') { micId = p.micId; micName = p.micName || ''; try { localStorage.setItem('pptsub_mic', micId); } catch {} }
+  prefsLoaded = true;
+  pushSettings();                                    // 화면 표시 갱신 + 파일 저장
+  if (typeof p.micId !== 'string') savePrefs({ micId, micName });
+}
+loadPrefs().then(loadMics).catch(() => {}).finally(() => {
+  if (micId && !micName) { const o = $('micSel').selectedOptions[0]; if (o && o.value) { micName = o.textContent; savePrefs({ micId, micName }); } }
+  if (rec) start();
+});
+</script>
+</body>
+</html>
