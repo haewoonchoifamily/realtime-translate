@@ -150,11 +150,15 @@ const server = http.createServer(async (req, res) => {
   res.end();
 });
 
+// 자막 오버레이: PptSubtitle.exe --overlay (C# 프로그램, PowerShell 사용 안 함)
 function startOverlay() {
-  overlayProc = spawn('powershell.exe', [
-    '-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden',
-    '-File', path.join(ROOT, 'overlay.ps1'), '-Port', String(PORT),
-  ], { stdio: ['ignore', 'inherit', 'inherit'], windowsHide: true });
+  const exe = path.join(ROOT, 'PptSubtitle.exe');
+  if (!fs.existsSync(exe)) {
+    console.log('[overlay] PptSubtitle.exe가 없습니다. installer\\build.ps1로 빌드하세요.');
+    return;
+  }
+  overlayProc = spawn(exe, ['--overlay', String(PORT)], { stdio: 'ignore', windowsHide: true });
+  overlayProc.on('error', (e) => { console.log('[overlay] 실행 실패:', e.message); overlayProc = null; });
   overlayProc.on('exit', (code) => {
     console.log(`[overlay] 종료됨 (code ${code})`);
     overlayProc = null;
