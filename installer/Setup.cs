@@ -14,8 +14,8 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("PPT 실시간 자막 설치")]
 [assembly: AssemblyProduct("PPT 실시간 자막")]
-[assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyFileVersion("1.2.0.0")]
 
 static class Setup
 {
@@ -104,7 +104,7 @@ static class Setup
         // '앱 및 기능'(프로그램 제거)에 등록
         using (var key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\PptSubtitle")) {
             key.SetValue("DisplayName", Name);
-            key.SetValue("DisplayVersion", "1.1.0");
+            key.SetValue("DisplayVersion", "1.2.0");
             key.SetValue("Publisher", "PPT Subtitle");
             key.SetValue("DisplayIcon", icon.Substring(0, icon.LastIndexOf(',')));
             key.SetValue("InstallLocation", dest);

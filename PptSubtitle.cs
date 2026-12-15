@@ -24,8 +24,8 @@ using WinForms = System.Windows.Forms;
 
 [assembly: AssemblyTitle("PPT 실시간 자막")]
 [assembly: AssemblyProduct("PPT 실시간 자막")]
-[assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyFileVersion("1.2.0.0")]
 
 static class App
 {
